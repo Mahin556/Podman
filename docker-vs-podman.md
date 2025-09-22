@@ -168,6 +168,118 @@
   podman stop -a
   podman rm -a
   ```
+---
+---
+
+## **1. Run Nginx with Docker**
+
+```bash
+docker run -d --name d-nginx -p 8080:80 nginx
+```
+
+### Find the process
+
+```bash
+ps -ef | grep nginx
+```
+
+✅ *Expected output (example)*:
+
+```
+root     12345  12300  0 00:01 ? 00:00:00 nginx: master process nginx -g daemon off;
+systemd+ 12367 12345  0 00:01 ? 00:00:00 nginx: worker process
+```
+
+👉 Notice:
+
+* Owner = **root**
+* Parent PID (PPID) is inside Docker’s container namespace, controlled by **dockerd**.
+
+### Verify parent process tree
+
+```bash
+pstree -s $(pgrep -u root nginx)
+```
+
+✅ You’ll see:
+
+```
+systemd ── dockerd ── containerd-shim ── nginx
+```
+
+---
+
+## **2. Run Nginx with Podman (rootless)**
+
+```bash
+podman run -d --name p-nginx -p 8081:80 nginx
+```
+
+### Find the process
+
+```bash
+ps -ef | grep nginx
+```
+
+✅ *Expected output (example)*:
+
+```
+youruser  23456  23400  0 00:02 ? 00:00:00 nginx: master process nginx -g daemon off;
+youruser  23478  23456  0 00:02 ? 00:00:00 nginx: worker process
+```
+
+👉 Notice:
+
+* Owner = **your non-root user**
+* No `dockerd` or `containerd-shim` in the chain.
+
+### Verify parent process tree
+
+```bash
+pstree -s $(pgrep -u $USER nginx)
+```
+
+✅ You’ll see:
+
+```
+systemd ── podman ── nginx
+```
+
+---
+
+## **3. Extra Confirmation: Check Container Runtime**
+
+* For Docker:
+
+```bash
+docker inspect d-nginx --format '{{.State.Pid}}'
+```
+
+Then:
+
+```bash
+ls -l /proc/$(docker inspect d-nginx --format '{{.State.Pid}}')/exe
+```
+
+👉 Shows containerized Nginx process under Docker’s runtime.
+
+* For Podman:
+
+```bash
+podman inspect p-nginx --format '{{.State.Pid}}'
+ls -l /proc/$(podman inspect p-nginx --format '{{.State.Pid}}')/exe
+```
+
+👉 Shows Nginx process **directly owned by your user**.
+
+---
+
+🔑 **Takeaway**:
+
+* Docker: Nginx runs under **dockerd → containerd → shim**, owned by **root**.
+* Podman: Nginx runs as a **direct child process of your user**, no central daemon.
+
+
 
 ### References
 - https://spacelift.io/blog/podman-vs-docker
