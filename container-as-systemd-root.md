@@ -46,17 +46,33 @@ Systemd service files can be user-level or system-level.
 ```ini
 [Unit]
 Description=Podman Nginx Container
+Documentation=man:podman(1)
 After=network.target
+Wants=network-online.target
 
 [Service]
 Restart=always
-ExecStart=/usr/bin/podman start -a mynginx
+RestartSec=10
+RemainAfterExit=yes
+
+# Remove any existing container before starting
+ExecStartPre=/usr/bin/podman rm -f mynginx || true
+
+# Start, stop, reload
+ExecStart=/usr/bin/podman run --name mynginx -p 8080:80 nginx:latest
 ExecStop=/usr/bin/podman stop -t 10 mynginx
 ExecReload=/usr/bin/podman restart -t 10 mynginx
+
+# Timeout and logging
 TimeoutStartSec=0
+TimeoutStopSec=60
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=podman-mynginx
 
 [Install]
 WantedBy=multi-user.target
+
 ```
 
 **Explanation:**
